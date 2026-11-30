@@ -1,0 +1,6 @@
+{
+  "name": "SOC Triage Trainer",
+  "description": "Offline Tier 1 SOC triage and NIST SP 800-61 Rev. 3 incident reporting simulator with 24-hour identity/activity log pivoting and deterministic grading.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

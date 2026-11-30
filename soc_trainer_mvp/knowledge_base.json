@@ -1,0 +1,425 @@
+{
+  "metadata": {
+    "title": "Tier 1 SOC Triage Knowledge Base",
+    "framework": "NIST SP 800-61 Rev. 3 (Detect & Respond)",
+    "organization": "Northstar Corp",
+    "version": "1.1.0"
+  },
+  "nist_playbook": {
+    "detect_steps": [
+      {
+        "step": "1. Validate Alert Trigger & Scope",
+        "nist_ref": "DE.AE-02 / DE.CM-01",
+        "guidance": "Inspect the detection rule, affected user UPN, source IP, timestamp window, and authentication outcome before assuming malice."
+      },
+      {
+        "step": "2. Enrich Identity & Threat Intel",
+        "nist_ref": "DE.AE-03 / ID.AM",
+        "guidance": "Check the User Directory for department, IT_Admin or Service_Account role, managed device expectations, and active approved_travel notices. Check IP Threat Intel for corporate VPN gateways, clean ISPs, Tor exits, or unmanaged VPS infrastructure."
+      },
+      {
+        "step": "3. Pivot Across Log Sources",
+        "nist_ref": "DE.AE-04 / DE.AE-06",
+        "guidance": "Never rely on sign-in logs alone. Pivot by User UPN and Source IP into activity_logs.csv to verify post-authentication impact (bulk_export, inbox_rule_created, oauth_app_consent, or AWS_Console role_privilege_change)."
+      },
+      {
+        "step": "4. Classify Verdict & Severity",
+        "nist_ref": "DE.AE-07 / RS.MA-02",
+        "guidance": "Assign Verdict (True Positive, Benign Positive, or False Positive) and Severity (Critical, High, Medium, Low, Informational) based on confirmed intent, access achieved, and business impact."
+      }
+    ],
+    "respond_actions": [
+      {
+        "action": "Escalate to Tier 2 & Revoke Sessions / Disable Account",
+        "when_to_use": "Confirmed account compromise (True Positive) with successful authentication AND post-authentication persistence or impact (bulk_export, inbox_rule_created, oauth_app_consent, or role_privilege_change).",
+        "nist_ref": "RS.MA-03 / RS.MI-01 / RS.CO-02",
+        "severity_fit": ["Critical", "High"]
+      },
+      {
+        "action": "Reset Password, Revoke Tokens & Verify MFA",
+        "when_to_use": "Credential compromise verified (e.g., attacker entered valid password before MFA blocked them, or suspicious single-account compromise) without confirmed post-auth persistence or exfiltration.",
+        "nist_ref": "RS.MI-01 / RS.MI-02",
+        "severity_fit": ["High", "Medium"]
+      },
+      {
+        "action": "Block Malicious IP & Monitor User",
+        "when_to_use": "Confirmed external attack (e.g., single-IP brute force or low-and-slow password spray) completely blocked at the authentication boundary with zero successful logins and no post-auth activity.",
+        "nist_ref": "RS.MI-01 / DE.CM-09",
+        "severity_fit": ["Medium", "Low"]
+      },
+      {
+        "action": "Confirm with User / Close as Benign Positive",
+        "when_to_use": "Rule triggered accurately on anomalous behavior (e.g., foreign login with approved_travel or off-hours Service_Account scheduled run), and enrichment confirms authorized activity.",
+        "nist_ref": "RS.MA-02 / RS.AN-03",
+        "severity_fit": ["Low", "Informational"]
+      },
+      {
+        "action": "Tune Detection Rule / Close as False Positive",
+        "when_to_use": "Alert caused by corporate VPN egress switching, clean routine HQ traffic, or misclassified benign system noise rather than a threat or unusual user action.",
+        "nist_ref": "RS.AN-03 / DE.CM-06",
+        "severity_fit": ["Informational", "Low"]
+      }
+    ],
+    "scenario_guides": [
+      {
+        "tier": "Tier 1",
+        "name": "Single-IP Brute Force (Failed-Only)",
+        "indicators": "10+ consecutive InvalidPassword failures against one account from a known malicious IP with zero Success events and zero activity_logs.",
+        "verdict": "True Positive",
+        "severity": "Medium",
+        "recommended_action": "Block Malicious IP & Monitor User"
+      },
+      {
+        "tier": "Tier 1",
+        "name": "Brute Force Eventual Success + bulk_export",
+        "indicators": "Multiple InvalidPassword failures followed by Success from a Tor exit node and an immediate SharePoint bulk_export.",
+        "verdict": "True Positive",
+        "severity": "High",
+        "recommended_action": "Escalate to Tier 2 & Revoke Sessions / Disable Account"
+      },
+      {
+        "tier": "Tier 1",
+        "name": "Textbook Impossible Travel + bulk_export",
+        "indicators": "VIP login from Chicago followed within minutes by Amsterdam Anonymous Proxy login and malicious bulk_export of finance files.",
+        "verdict": "True Positive",
+        "severity": "Critical",
+        "recommended_action": "Escalate to Tier 2 & Revoke Sessions / Disable Account"
+      },
+      {
+        "tier": "Tier 1",
+        "name": "Clean Benign Corporate Activity",
+        "indicators": "Managed corporate device on Benign Corporate HQ IP with Passed MFA and routine single-file read.",
+        "verdict": "False Positive",
+        "severity": "Informational",
+        "recommended_action": "Tune Detection Rule / Close as False Positive"
+      },
+      {
+        "tier": "Tier 2",
+        "name": "Corporate VPN Impossible Travel",
+        "indicators": "Two rapid sign-ins from different countries where both source IPs resolve to Northstar Benign Corporate VPN gateways.",
+        "verdict": "False Positive",
+        "severity": "Informational",
+        "recommended_action": "Tune Detection Rule / Close as False Positive"
+      },
+      {
+        "tier": "Tier 2",
+        "name": "Authorized Business Traveler (approved_travel)",
+        "indicators": "Foreign login on managed device with Passed MFA matching an active approved_travel notice in the User Directory.",
+        "verdict": "Benign Positive",
+        "severity": "Low",
+        "recommended_action": "Confirm with User / Close as Benign Positive"
+      },
+      {
+        "tier": "Tier 2",
+        "name": "Off-Hours Service_Account Routine Run",
+        "indicators": "02:00 UTC authentication from internal authorized host by Service_Account performing scheduled BackupSnapshotSync.",
+        "verdict": "Benign Positive",
+        "severity": "Low",
+        "recommended_action": "Confirm with User / Close as Benign Positive"
+      },
+      {
+        "tier": "Tier 2",
+        "name": "Subtle Login + HR bulk_export (Cross-Log Pivot)",
+        "indicators": "Unremarkable Success sign-in from an external VPS where malice is only visible after pivoting to activity_logs.csv and finding HR bulk_export.",
+        "verdict": "True Positive",
+        "severity": "Critical",
+        "recommended_action": "Escalate to Tier 2 & Revoke Sessions / Disable Account"
+      },
+      {
+        "tier": "Tier 3",
+        "name": "Low-and-Slow Password Spray",
+        "indicators": "1-2 failed attempts per user spread across 8+ accounts over several hours from a single unmanaged VPS IP.",
+        "verdict": "True Positive",
+        "severity": "Medium",
+        "recommended_action": "Block Malicious IP & Monitor User"
+      },
+      {
+        "tier": "Tier 3",
+        "name": "MFA Fatigue + Persistence (inbox_rule_created / oauth_app_consent)",
+        "indicators": "Burst of mfa_denied events followed by a single Success and sneaky Exchange inbox_rule_created or EntraID oauth_app_consent.",
+        "verdict": "True Positive",
+        "severity": "High",
+        "recommended_action": "Escalate to Tier 2 & Revoke Sessions / Disable Account"
+      },
+      {
+        "tier": "Tier 3",
+        "name": "Compromised IT_Admin + AWS_Console role_privilege_change",
+        "indicators": "Session-hijacked IT_Admin login from Tor Exit targeting AWS_Console followed by role_privilege_change granting AdministratorAccess.",
+        "verdict": "True Positive",
+        "severity": "Critical",
+        "recommended_action": "Escalate to Tier 2 & Revoke Sessions / Disable Account"
+      }
+    ]
+  },
+  "users": [
+    {
+      "user_upn": "elena.vance@northstar.corp",
+      "display_name": "Elena Vance",
+      "department": "Finance",
+      "role": "VP of Finance",
+      "home_city": "Chicago",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push + FIDO2",
+      "risk_tier": "VIP"
+    },
+    {
+      "user_upn": "marcus.chen@northstar.corp",
+      "display_name": "Marcus Chen",
+      "department": "Engineering",
+      "role": "Staff Cloud Engineer",
+      "home_city": "Seattle",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Privileged"
+    },
+    {
+      "user_upn": "priya.nair@northstar.corp",
+      "display_name": "Priya Nair",
+      "department": "Sales",
+      "role": "APAC Sales Director",
+      "home_city": "New York",
+      "home_country": "US",
+      "travel_notice": "approved_travel: Tokyo, JP (Nov 25 - Nov 30)",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "VIP"
+    },
+    {
+      "user_upn": "david.kim@northstar.corp",
+      "display_name": "David Kim",
+      "department": "Human Resources",
+      "role": "HR Operations Lead",
+      "home_city": "Austin",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Standard"
+    },
+    {
+      "user_upn": "sophia.martinez@northstar.corp",
+      "display_name": "Sophia Martinez",
+      "department": "Legal",
+      "role": "Corporate Counsel",
+      "home_city": "Boston",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "FIDO2 Security Key",
+      "risk_tier": "VIP"
+    },
+    {
+      "user_upn": "liam.oconnor@northstar.corp",
+      "display_name": "Liam O'Connor",
+      "department": "IT Operations",
+      "role": "IT_Admin",
+      "home_city": "London",
+      "home_country": "GB",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Privileged"
+    },
+    {
+      "user_upn": "hannah.weber@northstar.corp",
+      "display_name": "Hannah Weber",
+      "department": "Finance",
+      "role": "Senior Financial Analyst",
+      "home_city": "Frankfurt",
+      "home_country": "DE",
+      "travel_notice": "approved_travel: London, GB (Nov 26 - Nov 28)",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Standard"
+    },
+    {
+      "user_upn": "noah.brooks@northstar.corp",
+      "display_name": "Noah Brooks",
+      "department": "Product",
+      "role": "Product Manager",
+      "home_city": "San Francisco",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Standard"
+    },
+    {
+      "user_upn": "amara.okafor@northstar.corp",
+      "display_name": "Amara Okafor",
+      "department": "Engineering",
+      "role": "Security Platform Engineer",
+      "home_city": "Atlanta",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "FIDO2 Security Key",
+      "risk_tier": "Privileged"
+    },
+    {
+      "user_upn": "lucas.silva@northstar.corp",
+      "display_name": "Lucas Silva",
+      "department": "Customer Success",
+      "role": "Enterprise CSM",
+      "home_city": "Denver",
+      "home_country": "US",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Standard"
+    },
+    {
+      "user_upn": "claire.dubois@northstar.corp",
+      "display_name": "Claire Dubois",
+      "department": "Marketing",
+      "role": "Brand Director",
+      "home_city": "Toronto",
+      "home_country": "CA",
+      "travel_notice": "None",
+      "mfa_method": "Authenticator Push",
+      "risk_tier": "Standard"
+    },
+    {
+      "user_upn": "svc-backup@northstar.corp",
+      "display_name": "Backup Service Account",
+      "department": "IT Infrastructure",
+      "role": "Service_Account",
+      "home_city": "Chicago",
+      "home_country": "US",
+      "travel_notice": "N/A (Scheduled 02:00-03:00 UTC Job)",
+      "mfa_method": "Certificate / Conditional Access",
+      "risk_tier": "Service"
+    }
+  ],
+  "ip_intel": [
+    {
+      "ip": "73.165.42.18",
+      "asn": "AS7922 Comcast Cable",
+      "city": "Chicago",
+      "country": "US",
+      "reputation": "Clean ISP",
+      "category": "Residential ISP",
+      "notes": "Typical home broadband range for Chicago metro."
+    },
+    {
+      "ip": "198.51.100.24",
+      "asn": "AS64512 Northstar Corp",
+      "city": "Chicago",
+      "country": "US",
+      "reputation": "Benign Corporate",
+      "category": "Corporate HQ Egress VPN",
+      "notes": "Northstar Chicago HQ corporate VPN gateway."
+    },
+    {
+      "ip": "203.0.113.40",
+      "asn": "AS64513 Northstar EU",
+      "city": "London",
+      "country": "GB",
+      "reputation": "Benign Corporate",
+      "category": "Corporate Regional VPN",
+      "notes": "Northstar London corporate VPN gateway used by engineering and EU staff."
+    },
+    {
+      "ip": "66.214.88.12",
+      "asn": "AS7018 AT&T Services",
+      "city": "Seattle",
+      "country": "US",
+      "reputation": "Clean ISP",
+      "category": "Residential ISP",
+      "notes": "Known Seattle residential fiber range."
+    },
+    {
+      "ip": "72.48.110.5",
+      "asn": "AS20115 Charter Communications",
+      "city": "Austin",
+      "country": "US",
+      "reputation": "Clean ISP",
+      "category": "Residential ISP",
+      "notes": "Known Austin broadband ISP."
+    },
+    {
+      "ip": "98.116.54.31",
+      "asn": "AS701 Verizon Fios",
+      "city": "New York",
+      "country": "US",
+      "reputation": "Clean ISP",
+      "category": "Residential ISP",
+      "notes": "Known NYC residential broadband."
+    },
+    {
+      "ip": "80.147.33.19",
+      "asn": "AS3320 Deutsche Telekom",
+      "city": "Frankfurt",
+      "country": "DE",
+      "reputation": "Clean ISP",
+      "category": "Residential ISP",
+      "notes": "Standard German broadband provider."
+    },
+    {
+      "ip": "210.148.92.14",
+      "asn": "AS2516 KDDI Corporation",
+      "city": "Tokyo",
+      "country": "JP",
+      "reputation": "Clean ISP",
+      "category": "Hotel / Business Wi-Fi",
+      "notes": "Legitimate Tokyo business district ISP; no abuse reports."
+    },
+    {
+      "ip": "194.26.135.82",
+      "asn": "AS209854 CyberZone NL",
+      "city": "Amsterdam",
+      "country": "NL",
+      "reputation": "Suspicious (Anonymous Proxy)",
+      "category": "Anonymous Proxy / Residential Relay",
+      "notes": "Frequently observed in session-hijacking and BEC campaigns."
+    },
+    {
+      "ip": "103.149.28.77",
+      "asn": "AS138915 CloudVPS SG",
+      "city": "Singapore",
+      "country": "SG",
+      "reputation": "Suspicious (Unmanaged Cloud VPS)",
+      "category": "Bulletproof / Unmanaged VPS",
+      "notes": "High-risk VPS subnet with recent MFA fatigue and credential abuse reports."
+    },
+    {
+      "ip": "185.156.73.54",
+      "asn": "AS51852 Private Layer VPS",
+      "city": "Zurich",
+      "country": "CH",
+      "reputation": "Suspicious (Unmanaged Cloud VPS)",
+      "category": "Unmanaged Cloud VPS",
+      "notes": "External unmanaged VPS frequently observed in low-and-slow password spraying."
+    },
+    {
+      "ip": "45.142.212.19",
+      "asn": "AS209588 FlyServers",
+      "city": "Moscow",
+      "country": "RU",
+      "reputation": "Malicious (Known Brute-Force Source)",
+      "category": "Malicious Hosting",
+      "notes": "Listed on multiple threat feeds for automated brute-force and credential stuffing."
+    },
+    {
+      "ip": "185.220.101.44",
+      "asn": "AS205100 F3 Netze e.V.",
+      "city": "Frankfurt",
+      "country": "DE",
+      "reputation": "Malicious (Tor Exit Node)",
+      "category": "Tor Exit Node",
+      "notes": "Confirmed public Tor exit node; unauthorized for corporate logins."
+    },
+    {
+      "ip": "10.40.12.99",
+      "asn": "AS64512 Northstar Internal",
+      "city": "Chicago",
+      "country": "US",
+      "reputation": "Benign (Authorized Internal Service Host)",
+      "category": "Internal Infrastructure Host",
+      "notes": "Authorized internal scheduler host running nightly Service_Account backups (02:00-03:00 UTC)."
+    },
+    {
+      "ip": "172.58.44.91",
+      "asn": "AS21928 T-Mobile USA",
+      "city": "San Francisco",
+      "country": "US",
+      "reputation": "Clean ISP",
+      "category": "Mobile Carrier",
+      "notes": "US mobile carrier egress."
+    }
+  ]
+}
